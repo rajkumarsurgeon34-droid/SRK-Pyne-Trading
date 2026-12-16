@@ -53,6 +53,15 @@ python -m srkpyne.server --lan        # prints the phone address + PIN
 ```
 On Windows you can double-click `run_server.bat` instead.
 
+## Phone only, anywhere: free Hugging Face Space
+1. Sign up free at huggingface.co → **New Space** → name `srk-pyne-trading`, SDK **Docker**, template **Blank**, hardware **CPU basic (free)**, visibility **Private**.
+2. In the Space, go to **Files → Add file → Create new file**, name it `Dockerfile`, paste the contents of [`hf-space/Dockerfile`](hf-space/Dockerfile) and commit.
+3. Under **Settings → Variables and secrets → New secret**, set name `SRK_PYNE_PIN` and value your own 6-digit PIN.
+4. Wait about 5 minutes for the build. The app address is `https://<your-username>-srk-pyne-trading.hf.space`.
+5. In the phone app, enter that address and your PIN. It works on mobile data anywhere.
+
+Notes: a free Space sleeps after about 2 days without use and takes about a minute to wake. Downloaded candles and history reset when it restarts. To update to the newest SRK Pyne Trading, use **Settings → Factory rebuild**.
+
 ## Cloud server (optional)
 `docker build -t srk-pyne . && docker run -p 8765:8765 -e SRK_PYNE_PIN=123456 srk-pyne`
 **Always set `SRK_PYNE_PIN`** when the server is on the internet.

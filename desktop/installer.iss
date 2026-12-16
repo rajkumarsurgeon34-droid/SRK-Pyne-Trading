@@ -1,6 +1,6 @@
 ; Inno Setup script — builds dist\SRK-Pyne-Trading-Setup.exe
 #define AppName "SRK Pyne Trading"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 
 [Setup]
 AppId={{6C2F7E1A-5B8D-4E1F-9A3C-5352B50594E0}

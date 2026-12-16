@@ -262,6 +262,9 @@ def main():
     a = ap.parse_args()
     host = a.host or ("0.0.0.0" if a.lan else "127.0.0.1")
     pin = a.pin if a.pin is not None else (f"{secrets.randbelow(10**6):06d}" if a.lan else "")
+    if not pin and os.environ.get("SRK_PYNE_REQUIRE_PIN") == "1":
+        pin = f"{secrets.randbelow(10**6):06d}"
+        print("No SRK_PYNE_PIN secret set - using a temporary PIN:", pin, flush=True)
     os.environ["SRK_PYNE_LAN"] = "1" if host == "0.0.0.0" else "0"
     os.environ["SRK_PYNE_PORT"] = str(a.port)
     print(f"SRK Pyne Trading {__version__} -> http://127.0.0.1:{a.port}")

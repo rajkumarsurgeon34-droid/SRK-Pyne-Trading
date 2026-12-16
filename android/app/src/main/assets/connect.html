@@ -19,7 +19,7 @@
   <div class="logo"><img src="icon.png" alt=""><div><b>SRK Pyne Trading</b><small>449 strategies · NSE backtest lab</small></div></div>
   <div class="card">
     <b>Connect to your SRK Pyne Trading engine</b>
-    <label>Server address</label><input id="url" placeholder="192.168.1.20:8765" inputmode="url" autocapitalize="off">
+    <label>Server address</label><input id="url" placeholder="192.168.1.20:8765 or you-srk-pyne-trading.hf.space" inputmode="url" autocapitalize="off">
     <label>PIN</label><input id="pin" placeholder="6-digit PIN" inputmode="numeric">
     <button id="go">Connect</button>
     <div id="msg" class="msg"></div>
@@ -28,6 +28,7 @@
     <li>Open <b>SRK Pyne Trading</b> on your Windows laptop.</li>
     <li>Go to <b>Market data → Connect your phone</b>.</li>
     <li>Keep the phone on the <b>same Wi-Fi</b> and type the address and PIN shown there.</li>
+    <li>No laptop? Type your Hugging Face Space address (…<b>.hf.space</b>) and your PIN — works anywhere.</li>
   </ol>
 </div>
 <script>
@@ -37,7 +38,10 @@ if (B) { $("#url").value = B.getServer().replace(/^http:\/\//, ""); $("#pin").va
 if (location.search.includes("error")) { $("#msg").textContent = "Could not reach the server. Is the laptop app open and on the same Wi-Fi?"; $("#msg").className = "msg err"; }
 $("#go").onclick = async () => {
   let u = $("#url").value.trim().replace(/\/+$/, ""); if (!u) return;
-  if (!/^https?:\/\//.test(u)) u = "http://" + u;
+  if (!/^https?:\/\//.test(u)) {
+    const local = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$/.test(u) || u.startsWith("localhost");
+    u = (local ? "http://" : "https://") + u;          // laptop on Wi-Fi = http, cloud (hf.space) = https
+  }
   if (!/:\d+$/.test(u) && u.startsWith("http://")) u += ":8765";
   $("#msg").textContent = "Checking…"; $("#msg").className = "msg";
   try {
