@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, catalog, engine, jobs, nse, signals
+from . import __version__, catalog, engine, jobs, lists, nse, signals
 from .paths import WEB_DIR, HOME, STRATEGIES_DIR
 
 app = FastAPI(title="SRK Pyne Trading", version=__version__)
@@ -233,6 +233,82 @@ def watchlist_get():
 @app.put("/api/watchlist")
 def watchlist_put(data: dict):
     return signals.save_watchlist(data)
+
+
+# ------------------------------------------------------------------ my lists
+@app.get("/api/lists")
+def lists_get():
+    return lists.public()
+
+
+class ListReq(BaseModel):
+    name: str | None = None
+    symbol: str | None = None
+    tf: str | None = None
+    use_for_signals: bool | None = None
+
+
+@app.post("/api/lists")
+def lists_create(req: ListReq):
+    return lists.create(req.name or "New list", req.symbol or "NIFTY", req.tf or "60")
+
+
+@app.patch("/api/lists/{list_id}")
+def lists_update(list_id: str, req: ListReq):
+    try:
+        return lists.update(list_id, req.name, req.symbol, req.tf, req.use_for_signals)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.delete("/api/lists/{list_id}")
+def lists_delete(list_id: str):
+    lists.delete(list_id)
+    return {"ok": True}
+
+
+class ListItemReq(BaseModel):
+    strategy: str
+    summary: dict | None = None
+    symbol: str | None = None
+    tf: str | None = None
+
+
+@app.post("/api/lists/{list_id}/add")
+def lists_add(list_id: str, req: ListItemReq):
+    try:
+        return lists.add(list_id, req.strategy, req.summary, req.symbol, req.tf)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.post("/api/lists/{list_id}/remove")
+def lists_remove(list_id: str, req: ListItemReq):
+    try:
+        return lists.remove(list_id, req.strategy)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+
+
+class SaveScanReq(BaseModel):
+    mode: str = "passing"
+    top: int = 10
+    list_id: str | None = None
+    name: str | None = None
+
+
+@app.post("/api/scan/{job_id}/save")
+def scan_save(job_id: str, req: SaveScanReq):
+    job = jobs.JOBS.get(job_id)
+    if not job:
+        jobs.past_scans()
+        job = jobs.JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "Scan not found")
+    try:
+        return lists.save_scan(job, jobs.ranked(job), req.mode, req.top, req.list_id, req.name)
+    except (ValueError, KeyError) as e:
+        raise HTTPException(400, str(e))
 
 
 class SignalReq(BaseModel):

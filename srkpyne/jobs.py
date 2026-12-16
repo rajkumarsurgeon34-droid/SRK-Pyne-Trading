@@ -71,7 +71,10 @@ def ranked(job: dict, by: str = "return_to_dd") -> list[dict]:
     key = RANKERS.get(by, RANKERS["return_to_dd"])
     good = [r for r in job["results"] if r["ok"]
             and (r["summary"].get("total_trades") or 0) >= job.get("min_trades", 0)]
-    return sorted(good, key=lambda r: key(r["summary"]), reverse=True)
+    from .lists import suspicious
+    for r in good:
+        r["suspicious"] = suspicious(r["summary"])
+    return sorted(good, key=lambda r: (r["suspicious"] is None, key(r["summary"])), reverse=True)
 
 
 def public(job: dict, by: str = "return_to_dd", top: int = 100) -> dict:

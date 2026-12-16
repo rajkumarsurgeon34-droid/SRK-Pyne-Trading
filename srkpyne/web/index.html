@@ -10,13 +10,14 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="static/icon.svg" alt=""><div><b>SRK Pyne Trading</b><small>449 TradingView strategies · NSE backtest lab</small></div></div>
+  <div class="brand"><img src="static/icon.svg" alt=""><div><b>SRK Pyne Trading</b><small><span id="nStrat">400+</span> TradingView strategies · NSE backtest lab</small></div></div>
   <div id="conn" class="conn">connecting…</div>
 </header>
 
 <nav class="tabs" id="tabs">
   <button data-tab="library" class="on">Strategies</button>
   <button data-tab="signals">🔔 Signals</button>
+  <button data-tab="lists">📁 Lists</button>
   <button data-tab="backtest">Backtest</button>
   <button data-tab="scan">Scanner</button>
   <button data-tab="data">Market data</button>
@@ -27,7 +28,7 @@
 <!-- LIBRARY -->
 <section id="library" class="tab on">
   <div class="bar">
-    <input id="q" type="search" placeholder="Search 449 strategies — e.g. supertrend, ema rsi, ict…">
+    <input id="q" type="search" placeholder="Search strategies — e.g. supertrend, ema rsi, ict…">
     <select id="tagSel"><option value="">All types</option></select>
     <select id="gradeSel"><option value="">All grades</option><option value="bit-exact">Bit-exact</option><option value="verified">Verified</option></select>
     <label class="chk"><input type="checkbox" id="singleTf" checked> Single-timeframe only</label>
@@ -41,6 +42,7 @@
   <div class="panel">
     <h2>Live signals</h2>
     <p class="muted">Runs your ⭐ strategies on the latest <b>closed</b> candle. BUY/SELL means the strategy enters at the next candle's open.</p>
+    <label>Watching list<select id="sgList_"></select></label>
     <div class="row3">
       <label>Symbol<input id="sgSym" list="symList" value="NIFTY" autocomplete="off"></label>
       <label>Timeframe<select id="sgTf"></select></label>
@@ -52,11 +54,21 @@
   </div>
   <div id="sgList" class="sgList"></div>
   <div class="panel">
-    <h3>⭐ My signal list <span id="wlCount" class="muted"></span></h3>
-    <p class="muted">Add strategies with the ⭐ button on a backtest or on a scanner card.</p>
+    <h3>Strategies in <span id="wlName"></span> <span id="wlCount" class="muted"></span></h3>
+    <p class="muted">Add strategies with <b>💾 Save to list</b> on a backtest or scanner card, or pick another list above.</p>
     <div id="wlList" class="wlList"></div>
   </div>
   <p class="muted center">Signals come from historical-strategy rules, not advice. Paper trade first.</p>
+</section>
+
+<!-- LISTS -->
+<section id="lists" class="tab">
+  <div class="panel">
+    <h2>📁 My Lists</h2>
+    <p class="muted">Keep your best strategies in named lists. Save from a backtest or scanner card with <b>💾</b>, or let the scanner save its best results for you.</p>
+    <div class="actions"><button id="newList" class="primary">＋ New list</button></div>
+  </div>
+  <div id="listsBox"></div>
 </section>
 
 <!-- BACKTEST -->
@@ -85,7 +97,7 @@
         <button id="runBt" class="primary" disabled>▶ Run backtest</button>
         <a id="tvLink" target="_blank" rel="noopener" class="ghost hidden">TradingView page ↗</a>
         <button id="srcBtn" class="ghost hidden">View code</button>
-        <button id="starBtn" class="ghost hidden">⭐ Add to signals</button>
+        <button id="starBtn" class="ghost hidden">💾 Save to list</button>
       </div>
       <p id="btMsg" class="msg"></p>
     </div>
@@ -123,7 +135,7 @@
       <label>Brokerage % / side<input id="scComm" type="number" value="0.03" step="0.01"></label>
       <label>Which strategies<select id="scWhich"><option value="all">All single-timeframe</option><option value="filtered">Current library filter</option></select></label>
     </div>
-    <div class="actions"><button id="scRun" class="primary">⚡ Scan &amp; rank</button><button id="scCancel" class="ghost hidden">Stop</button>
+    <div class="actions"><button id="scRun" class="primary">⚡ Scan &amp; rank</button><button id="scCancel" class="ghost hidden">Stop</button><button id="scSave" class="ghost hidden">💾 Save best to a list</button>
       <label class="inline">Rank by <select id="scBy">
         <option value="return_to_dd">Return ÷ drawdown</option><option value="net_profit_pct">Net profit %</option>
         <option value="profit_factor">Profit factor</option><option value="win_rate">Win rate</option><option value="low_drawdown">Lowest drawdown</option></select></label></div>
@@ -176,6 +188,9 @@
 <datalist id="symList"></datalist>
 
 <dialog id="srcDlg"><div class="dlgHead"><b>Strategy code</b><span><button class="ghost" data-src="pine">Pine</button><button class="ghost" data-src="python">Python</button><button class="ghost" id="srcClose">✕</button></span></div><pre id="srcPre"></pre></dialog>
+
+<dialog id="askDlg"><div class="askBody"><h3 id="askTitle"></h3><p id="askText" class="muted"></p><div id="askChoices" class="askChoices"></div>
+  <input id="askInput" class="hidden"><div class="actions askBtns"><button id="askCancel" class="ghost">Cancel</button><button id="askOk" class="primary">OK</button></div></div></dialog>
 
 <dialog id="pinDlg"><form method="dialog"><h3>Enter PIN</h3><p class="muted">Shown on the laptop running SRK Pyne Trading.</p><input id="pinIn" inputmode="numeric" maxlength="8"><button class="primary" id="pinOk">Connect</button></form></dialog>
 

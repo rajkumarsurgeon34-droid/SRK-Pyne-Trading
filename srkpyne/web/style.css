@@ -129,3 +129,23 @@ footer{color:var(--muted);text-align:center;font-size:.8rem;padding:18px 12px 30
 .wlItem button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:4px 10px}
 .starMini{background:none;border:1px solid var(--line);color:var(--acc2);border-radius:8px;padding:4px 10px;font-weight:700;margin-left:8px}
 @media (max-width:480px){.sgGrid{grid-template-columns:1fr 1fr}}
+
+/* lists + dialogs */
+#askDlg{width:min(440px,94vw)}
+.askBody{padding:18px}.askBody h3{margin:0 0 6px}
+.askChoices{display:grid;gap:8px;margin:10px 0}
+.askChoices button{text-align:left;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font-weight:600}
+.askChoices button.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.askBtns{justify-content:flex-end}
+#askInput{margin-top:6px}
+.listCard{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.listCard.sig{border-color:var(--acc)}
+.listHead{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.listHead b{font-size:1.1rem}
+.listTools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.listTools button{font-size:.82rem;padding:6px 10px}
+.liItem{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.liItem .t{font-weight:700}.liItem .st{color:var(--muted);font-size:.82rem;margin-top:2px}
+.liItem .bt{display:flex;gap:6px}.liItem button{font-size:.8rem;padding:5px 9px}
+.chip.bad{color:#fca5a5;border-color:#7f1d1d}
+.scCard.sus{opacity:.75;border-color:#7f1d1d}

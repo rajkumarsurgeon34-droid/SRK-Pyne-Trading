@@ -16,7 +16,6 @@ from . import catalog, engine, jobs, nse
 from .paths import HOME, DATA_DIR
 
 IST = ZoneInfo("Asia/Kolkata")
-WATCHLIST_FILE = HOME / "watchlist.json"
 
 # The NIFTY 1-hour shortlist from the scanner - used until you pick your own
 DEFAULT_WATCH = [
@@ -28,28 +27,46 @@ DEFAULT_WATCH = [
 ]
 
 
-# ------------------------------------------------------------------ watchlist
-def get_watchlist() -> dict:
-    if WATCHLIST_FILE.exists():
-        try:
-            return json.loads(WATCHLIST_FILE.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            pass
+# ------------------------------------------------------------------ watchlist (= the list chosen for signals)
+def default_ids() -> list[str]:
     ids = []
     for prefix in DEFAULT_WATCH:
         hit = next((s["id"] for s in catalog.catalog()
                     if s["id"].removeprefix("strategy_").rsplit("_", 1)[0] == prefix), None)
         if hit:
             ids.append(hit)
-    return {"symbol": "NIFTY", "tf": "60", "strategies": ids}
+    return ids
+
+
+def get_watchlist() -> dict:
+    from . import lists
+    data = lists.load()
+    lst = next((x for x in data["lists"] if x["id"] == data.get("signal_list")), None)
+    if not lst:
+        return {"list_id": None, "list_name": "", "symbol": "NIFTY", "tf": "60", "strategies": []}
+    return {"list_id": lst["id"], "list_name": lst["name"], "symbol": lst.get("symbol", "NIFTY"),
+            "tf": lst.get("tf", "60"), "strategies": [i["id"] for i in lst["items"] if catalog.get(i["id"])]}
 
 
 def save_watchlist(data: dict) -> dict:
+    """Update symbol/timeframe/members of the list used for signals."""
+    from . import lists
+    store = lists.load()
+    lst = next((x for x in store["lists"] if x["id"] == store.get("signal_list")), None)
+    if not lst:
+        lst = lists.create("⭐ Signals")
+        store = lists.load()
+        store["signal_list"] = lst["id"]
+        lst = lists.find(store, lst["id"])
     valid = {s["id"] for s in catalog.catalog()}
-    clean = {"symbol": str(data.get("symbol") or "NIFTY").upper(), "tf": data.get("tf") or "60",
-             "strategies": [i for i in dict.fromkeys(data.get("strategies") or []) if i in valid]}
-    WATCHLIST_FILE.write_text(json.dumps(clean), encoding="utf-8")
-    return clean
+    lst["symbol"] = str(data.get("symbol") or lst.get("symbol") or "NIFTY").upper()
+    lst["tf"] = data.get("tf") or lst.get("tf") or "60"
+    if "strategies" in data:
+        keep = {i["id"]: i for i in lst["items"]}
+        lst["items"] = [keep.get(i) or {"id": i, "added": time.time()}
+                        for i in dict.fromkeys(data["strategies"]) if i in valid]
+    lists.save(store)
+    return get_watchlist()
 
 
 # ------------------------------------------------------------------ market clock

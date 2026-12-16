@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 def main():
     from srkpyne import catalog, engine, nse
     cat = catalog.build_catalog(force=True)
-    assert len(cat) > 400, len(cat)
+    assert len(cat) > 380, len(cat)
     random.seed(7)
     t, p, rows = 1640000000 + 13500, 18000.0, []
     for i in range(800):

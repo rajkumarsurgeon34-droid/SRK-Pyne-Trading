@@ -9,12 +9,25 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 from pathlib import Path
 
 from .paths import STRATEGIES_DIR, CACHE_DIR
 
-CATALOG_FILE = CACHE_DIR / "catalog.json"
+CATALOG_FILE = CACHE_DIR / "catalog_v2.json"
+INCLUDE_CRYPTO = os.environ.get("SRK_PYNE_INCLUDE_CRYPTO") == "1"
+
+# Crypto-only strategies are left out (SRK Pyne Trading is for the Indian market).
+CRYPTO = re.compile(r"(bitcoin|\bbtc|btc\b|crypto|ethereum|\beth\b|altcoin|binance|bybit|bitmex|\bokx\b"
+                    r"|3\s?commas|usdt|\bdoge|\bxrp\b|solana|coinrule|inwcoin|\bcoin\b|coinbase|satoshi"
+                    r"|\bdefi\b|memecoin|\bperp\b|hash ribbons)", re.I)
+MULTI_ASSET = re.compile(r"\bstocks?\b", re.I)   # e.g. "Crypto and Stocks" - kept
+
+
+def is_crypto(title: str, sid: str) -> bool:
+    text = f"{title} {sid.replace('_', ' ')}"
+    return bool(CRYPTO.search(text)) and not MULTI_ASSET.search(title)
 EDITABLE = {"int", "float", "bool", "string", "enum", "source"}
 
 TAG_WORDS = {
@@ -141,7 +154,7 @@ def build_catalog(force: bool = False) -> list[dict]:
     items = []
     for path in sorted(scripts.glob("strategy_*.py")):
         item = _parse_strategy(path, grades.get(path.stem.removeprefix("strategy_"), "verified"))
-        if item:
+        if item and (INCLUDE_CRYPTO or not is_crypto(item["title"], item["id"])):
             items.append(item)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     CATALOG_FILE.write_text(json.dumps(items), encoding="utf-8")

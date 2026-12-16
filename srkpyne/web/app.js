@@ -42,7 +42,8 @@ function showTab(name) {
   $$(".tab").forEach(t => t.classList.toggle("on", t.id === name));
   if (name === "data") loadData();
   if (name === "history") loadHistory();
-  if (name === "signals") { loadWatchlist(); if (!S.sigLoaded) runSignals(); }
+  if (name === "signals") { loadLists(); loadWatchlist().then(() => { $("#sgSym").value = S.wl.symbol; $("#sgTf").value = S.wl.tf; }); if (!S.sigLoaded) runSignals(); }
+  if (name === "lists") loadLists();
   window.scrollTo({ top: 0 });
 }
 $("#tabs").onclick = e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); };
@@ -59,7 +60,8 @@ async function boot() {
   S.meta = await api("/api/meta");
   const tfOpts = S.meta.timeframes.map(t => `<option value="${t.tf}" ${t.tf === "1D" ? "selected" : ""}>${t.label}</option>`).join("");
   ["#btTf", "#scTf", "#dTf", "#uTf", "#sgTf"].forEach(s => $(s).innerHTML = tfOpts);
-  loadWatchlist().then(() => { $("#sgSym").value = S.wl.symbol; $("#sgTf").value = S.wl.tf; });
+  $("#nStrat").textContent = S.meta.strategies;
+  loadLists(); loadWatchlist().then(() => { $("#sgSym").value = S.wl.symbol; $("#sgTf").value = S.wl.tf; });
   $("#tagSel").innerHTML += S.meta.tags.map(t => `<option>${esc(t)}</option>`).join("");
   const syms = await api("/api/symbols");
   $("#symList").innerHTML = syms.map(s => `<option value="${esc(s.symbol)}">${esc(s.name)}</option>`).join("");
@@ -252,6 +254,18 @@ $("#scRun").onclick = async () => {
   } catch (e) { msg($("#scMsg"), e.message, "err"); }
 };
 $("#scCancel").onclick = () => S.scanJob && api(`/api/scan/${S.scanJob}/cancel`, { method: "POST" });
+$("#scSave").onclick = async () => {
+  const pass = S.scanRanked.filter(r => !r.suspicious && pfOf(r.summary) >= 1.3 && (r.summary.max_drawdown_pct || 99) <= 20 && (r.summary.total_trades || 0) >= 30).length;
+  const tfl = { "5": "5m", "15": "15m", "60": "1h", "1D": "1D", "1W": "1W" }[S.scanMeta.tf] || S.scanMeta.tf;
+  const r = await ask({ title: "Save best strategies", text: "Suspicious results (impossible drawdown, grid/repainting signs) are never saved.",
+    choices: [{ label: `All that pass the filter (${pass})`, mode: "passing", selected: pass > 0 }, { label: "Top 10 by current ranking", mode: "top" }],
+    input: `${S.scanMeta.symbol} ${tfl} best · ${new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`, ok: "Save as new list" });
+  if (!r) return;
+  try {
+    const out = await api(`/api/scan/${S.scanJob}/save`, { method: "POST", json: { mode: r.choice.mode, top: 10, name: r.value } });
+    msg($("#scMsg"), `💾 Saved ${out.saved} strategies to a new list (${out.skipped_suspicious} suspicious skipped). See 📁 Lists.`, "ok"); loadLists();
+  } catch (e) { msg($("#scMsg"), e.message, "err"); }
+};
 $("#scBy").onchange = () => S.scanJob && pollScan(true);
 async function pollScan(once = false) {
   clearTimeout(S.scanTimer);
@@ -261,10 +275,12 @@ async function pollScan(once = false) {
   msg($("#scMsg"), `${j.symbol} ${j.tf}: ${j.ranked.length} ranked · ${j.too_few_trades} with too few trades · ${j.failed} could not run`, j.status === "done" ? "ok" : "");
   $("#scTbl").innerHTML = `<tr><th>#</th><th class="l">Strategy</th><th>Net %</th><th>Max DD %</th><th>Ret÷DD</th><th>Win %</th><th>PF</th><th>Trades</th><th>B&amp;H %</th></tr>` +
     j.ranked.map((r, i) => { const s = r.summary; return `<tr class="click" data-id="${r.strategy}"><td>${i + 1}</td><td class="l">${esc(r.title).slice(0, 60)}</td><td class="${cls(s.net_profit_pct)}">${fmt(s.net_profit_pct)}</td><td class="neg">${fmt(s.max_drawdown_pct)}</td><td>${fmt((s.net_profit_pct || 0) / Math.max(s.max_drawdown_pct || .1, .1))}</td><td>${fmt(s.win_rate, 1)}</td><td>${pfTxt(s)}</td><td>${fmt(s.total_trades, 0)}</td><td>${fmt(s.buy_hold_pct)}</td></tr>`; }).join("");
+  S.scanRanked = j.ranked; S.scanMeta = { symbol: j.symbol, tf: j.tf };
+  $("#scSave").classList.toggle("hidden", j.status === "running" || !j.ranked.length);
   $("#scCards").innerHTML = j.ranked.map((r, i) => { const s = r.summary, rdd = (s.net_profit_pct || 0) / Math.max(s.max_drawdown_pct || .1, .1);
-    const good = pfOf(s) >= 1.3 && (s.max_drawdown_pct || 99) <= 20 && (s.total_trades || 0) >= 30;
-    return `<div class="scCard ${good ? "good" : ""}" data-id="${r.strategy}">
-      <div class="scTop"><span class="rank">#${i + 1}</span><b>${esc(r.title)}</b>${good ? '<span class="chip g">passes filter</span>' : ""}</div>
+    const good = !r.suspicious && pfOf(s) >= 1.3 && (s.max_drawdown_pct || 99) <= 20 && (s.total_trades || 0) >= 30;
+    return `<div class="scCard ${good ? "good" : ""} ${r.suspicious ? "sus" : ""}" data-id="${r.strategy}">
+      <div class="scTop"><span class="rank">#${i + 1}</span><b>${esc(r.title)}</b>${good ? '<span class="chip g">passes filter</span>' : ""}${r.suspicious ? `<span class="chip bad">⚠ suspicious: ${esc(r.suspicious)}</span>` : ""}</div>
       <div class="scGrid">
         <div><span>Net</span><b class="${cls(s.net_profit_pct)}">${fmt(s.net_profit_pct, 1)}%</b></div>
         <div><span>Max DD</span><b class="${(s.max_drawdown_pct || 0) <= 20 ? "pos" : "neg"}">${fmt(s.max_drawdown_pct, 1)}%</b></div>
@@ -273,14 +289,15 @@ async function pollScan(once = false) {
         <div><span>Profit factor</span><b class="${pfOf(s) >= 1.3 ? "pos" : ""}">${pfTxt(s)}</b></div>
         <div><span>Trades</span><b>${fmt(s.total_trades, 0)}</b></div>
       </div>
-      <div class="scFoot">Buy &amp; hold ${fmt(s.buy_hold_pct, 1)}% · ${r.grade || ""} · tap to open backtest<button class="starMini" data-star="${r.strategy}">${inWl(r.strategy) ? "★ in signals" : "⭐ Add"}</button></div>
+      <div class="scFoot">Buy &amp; hold ${fmt(s.buy_hold_pct, 1)}% · ${r.grade || ""} · tap to open backtest<button class="starMini" data-save="${r.strategy}" data-i="${i}">💾 Save</button></div>
     </div>`; }).join("");
   if (j.status === "running" && !once) S.scanTimer = setTimeout(pollScan, 2000);
   else if (j.status !== "running") $("#scCancel").classList.add("hidden");
 }
 $("#scCards").onclick = async e => {
-  const st = e.target.dataset.star;
-  if (st) { e.stopPropagation(); await toggleWl(st); e.target.textContent = inWl(st) ? "★ in signals" : "⭐ Add"; return; }
+  const sv = e.target.dataset.save;
+  if (sv) { e.stopPropagation(); const r = S.scanRanked[+e.target.dataset.i];
+    if (await saveToList(sv, r && r.summary, S.scanMeta.symbol, S.scanMeta.tf)) e.target.textContent = "✔ Saved"; return; }
   const c = e.target.closest(".scCard"); if (c) openScanRow(c.dataset.id);
 };
 $("#scTbl").onclick = e => { const tr = e.target.closest("tr.click"); if (tr) openScanRow(tr.dataset.id); };
@@ -327,29 +344,98 @@ $("#histTbl").onclick = async e => {
   await pickStrategy(r.strategy); $("#btSym").value = r.symbol; $("#btTf").value = r.tf; showResult(r);
 };
 
+/* ---------------- dialogs ---------------- */
+function ask({ title, text = "", choices = null, input = null, ok = "OK" }) {
+  return new Promise(res => {
+    const d = $("#askDlg"); let picked = choices && choices.length ? choices.find(c => c.selected) || choices[0] : null;
+    $("#askTitle").textContent = title; $("#askText").textContent = text; $("#askOk").textContent = ok;
+    $("#askChoices").innerHTML = (choices || []).map((c, i) => `<button data-i="${i}" class="${c === picked ? "sel" : ""}">${esc(c.label)}</button>`).join("");
+    $("#askChoices").onclick = e => { const i = e.target.dataset.i; if (i == null) return; picked = choices[+i];
+      $$("#askChoices button").forEach(x => x.classList.toggle("sel", x.dataset.i === i)); if (picked.input === false) $("#askInput").classList.add("hidden"); else if (input !== null) $("#askInput").classList.remove("hidden"); };
+    $("#askInput").classList.toggle("hidden", input === null || (picked && picked.input === false)); $("#askInput").value = input || "";
+    const done = v => { d.close(); res(v); };
+    $("#askOk").onclick = () => done({ choice: picked, value: $("#askInput").value.trim() });
+    $("#askCancel").onclick = () => done(null);
+    d.showModal();
+  });
+}
+
+/* ---------------- my lists ---------------- */
+S.lists = { lists: [], signal_list: null };
+async function loadLists() {
+  try { S.lists = await api("/api/lists"); } catch { return; }
+  renderLists(); fillListPicker();
+}
+const tfName = tf => ({ "5": "5 min", "15": "15 min", "60": "1 hour", "1D": "1 day", "1W": "1 week" }[tf] || tf);
+function renderLists() {
+  $("#listsBox").innerHTML = S.lists.lists.map(l => `
+    <div class="listCard ${l.id === S.lists.signal_list ? "sig" : ""}">
+      <div class="listHead"><b>${esc(l.name)}</b><span class="chip">${l.count} strategies · ${esc(l.symbol || "")} ${tfName(l.tf)}</span></div>
+      ${l.id === S.lists.signal_list ? '<div class="chip g" style="display:inline-block;margin-top:6px">🔔 used for Signals</div>' : ""}
+      <div class="listTools">
+        ${l.id === S.lists.signal_list ? "" : `<button class="ghost" data-act="sig" data-l="${l.id}">🔔 Use for signals</button>`}
+        <button class="ghost" data-act="ren" data-l="${l.id}">✏ Rename</button>
+        <button class="ghost" data-act="del" data-l="${l.id}">🗑 Delete</button>
+      </div>
+      ${l.items.map(it => { const st = it.stats; return `<div class="liItem"><div><div class="t">${esc(it.title)}</div>
+        ${st ? `<div class="st">Net ${fmt(st.net_profit_pct, 1)}% · DD ${fmt(st.max_drawdown_pct, 1)}% · PF ${fmt(st.profit_factor)} · ${fmt(st.total_trades, 0)} trades — ${esc(st.symbol || "")} ${tfName(st.tf)}, saved ${esc(st.date || "")}</div>` : ""}</div>
+        <div class="bt"><button class="ghost" data-act="open" data-l="${l.id}" data-s="${it.id}">Backtest</button><button class="ghost" data-act="rm" data-l="${l.id}" data-s="${it.id}">✕</button></div></div>`; }).join("") || '<p class="muted">Empty list.</p>'}
+    </div>`).join("") || '<div class="panel muted">No lists yet — tap ＋ New list.</div>';
+}
+$("#newList").onclick = async () => {
+  const r = await ask({ title: "New list", text: "Name it — e.g. 'NIFTY 1h best' or 'Swing trades'.", input: "", ok: "Create" });
+  if (r && r.value) { await api("/api/lists", { method: "POST", json: { name: r.value, symbol: $("#sgSym").value || "NIFTY", tf: $("#sgTf").value || "60" } }); loadLists(); }
+};
+$("#listsBox").onclick = async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const l = S.lists.lists.find(x => x.id === b.dataset.l), act = b.dataset.act;
+  if (act === "sig") { await api(`/api/lists/${l.id}`, { method: "PATCH", json: { use_for_signals: true } }); S.sigLoaded = false; await loadLists(); loadWatchlist(); }
+  if (act === "ren") { const r = await ask({ title: "Rename list", input: l.name, ok: "Save" }); if (r && r.value) { await api(`/api/lists/${l.id}`, { method: "PATCH", json: { name: r.value } }); loadLists(); } }
+  if (act === "del") { const r = await ask({ title: `Delete "${l.name}"?`, text: "The strategies stay in the app; only this list is removed.", ok: "Delete" }); if (r) { await api(`/api/lists/${l.id}`, { method: "DELETE" }); loadLists(); loadWatchlist(); } }
+  if (act === "rm") { await api(`/api/lists/${l.id}/remove`, { method: "POST", json: { strategy: b.dataset.s } }); loadLists(); loadWatchlist(); }
+  if (act === "open") { await pickStrategy(b.dataset.s); $("#btSym").value = l.symbol || "NIFTY"; $("#btTf").value = l.tf || "60"; }
+};
+async function saveToList(strategy, summary, symbol, tf) {
+  if (!S.lists.lists.length) await loadLists();
+  const choices = S.lists.lists.map(l => ({ label: `${l.name}  (${l.count})`, id: l.id, input: false }));
+  choices.push({ label: "＋ New list…", id: null, input: true });
+  const r = await ask({ title: "Save to list", text: (catalogTitle(strategy) || ""), choices, input: "", ok: "Save" });
+  if (!r) return;
+  let id = r.choice.id;
+  if (!id) { if (!r.value) return; id = (await api("/api/lists", { method: "POST", json: { name: r.value, symbol, tf } })).id; }
+  await api(`/api/lists/${id}/add`, { method: "POST", json: { strategy, summary, symbol, tf } });
+  await loadLists(); loadWatchlist();
+  return id;
+}
+const catalogTitle = id => (S.strat && S.strat.id === id ? S.strat.title : (S.lib.find(x => x.id === id) || {}).title);
+
 /* ---------------- live signals ---------------- */
 S.wl = { symbol: "NIFTY", tf: "60", strategies: [], items: [] };
 const inWl = id => (S.wl.strategies || []).includes(id);
+function fillListPicker() {
+  $("#sgList_").innerHTML = S.lists.lists.map(l => `<option value="${l.id}" ${l.id === S.lists.signal_list ? "selected" : ""}>${esc(l.name)} (${l.count})</option>`).join("");
+}
+$("#sgList_").onchange = async () => {
+  await api(`/api/lists/${$("#sgList_").value}`, { method: "PATCH", json: { use_for_signals: true } });
+  await loadLists(); await loadWatchlist(); $("#sgSym").value = S.wl.symbol; $("#sgTf").value = S.wl.tf; runSignals();
+};
 async function loadWatchlist() {
   try { S.wl = await api("/api/watchlist"); } catch { return; }
+  $("#wlName").textContent = S.wl.list_name || "—";
   $("#wlCount").textContent = `(${S.wl.items.length})`;
   $("#wlList").innerHTML = S.wl.items.map(i => `<div class="wlItem"><span>${esc(i.title)}</span><button data-rm="${i.id}">✕</button></div>`).join("")
-    || '<p class="muted">Empty — add strategies with ⭐.</p>';
-  updateStar();
+    || '<p class="muted">Empty — save strategies to this list with 💾.</p>';
 }
 async function saveWl(ids) {
   await api("/api/watchlist", { method: "PUT", json: { symbol: $("#sgSym").value.trim().toUpperCase() || S.wl.symbol, tf: $("#sgTf").value || S.wl.tf, strategies: ids } });
-  await loadWatchlist();
+  await loadWatchlist(); loadLists();
 }
-async function toggleWl(id) {
-  const ids = inWl(id) ? S.wl.strategies.filter(x => x !== id) : [...S.wl.strategies, id];
-  await saveWl(ids);
-}
-function updateStar() {
+function updateStar() {}
+$("#starBtn").onclick = () => {
   if (!S.strat) return;
-  $("#starBtn").textContent = inWl(S.strat.id) ? "★ In signals (tap to remove)" : "⭐ Add to signals";
-}
-$("#starBtn").onclick = () => S.strat && toggleWl(S.strat.id);
+  const sum = S.run && S.run.ok && S.run.strategy === S.strat.id ? S.run.summary : null;
+  saveToList(S.strat.id, sum, sum ? S.run.symbol : $("#btSym").value.toUpperCase(), sum ? S.run.tf : $("#btTf").value);
+};
 $("#wlList").onclick = e => { const id = e.target.dataset.rm; if (id) saveWl(S.wl.strategies.filter(x => x !== id)); };
 ["#sgSym", "#sgTf"].forEach(sel => $(sel).addEventListener("change", () => saveWl(S.wl.strategies)));
 
