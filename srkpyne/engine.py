@@ -42,11 +42,51 @@ def _child(script: str, data: str, run_dir: str, inputs: dict, settings: dict, c
                 last_bar_time=None,
             )
             runner.run()
-        conn.send({"ok": True})
+        conn.send({"ok": True, "live": _live_state()})
     except BaseException as e:  # noqa: BLE001 - report everything to the parent
         msg = str(e) or e.__class__.__name__
         conn.send({"ok": False, "error": msg.splitlines()[0][:400],
                    "trace": traceback.format_exc()[-3000:]})
+
+
+def _f(v):
+    try:
+        v = float(v)
+        return None if v != v else v          # NaN -> None
+    except (TypeError, ValueError):
+        return None
+
+
+def _live_state() -> dict:
+    """Open position + resting stop/target orders + orders waiting for the next candle."""
+    try:
+        from pynecore import lib
+        pos = lib._script.position
+    except Exception:  # noqa: BLE001
+        return {}
+    out = {"size": _f(getattr(pos, "size", 0)) or 0.0, "avg_price": _f(getattr(pos, "avg_price", None)),
+           "stops": [], "targets": [], "trails": [], "pending": []}
+    for o in list(getattr(pos, "exit_orders", {}).values()):
+        if getattr(o, "cancelled", False) or getattr(o, "consumed", False) or not _f(o.size):
+            continue                                   # already filled / used-up exit legs
+        name = o.exit_id or o.order_id or "exit"
+        if _f(o.stop) is not None:
+            out["stops"].append({"id": name, "price": _f(o.stop)})
+        if _f(o.limit) is not None:
+            out["targets"].append({"id": name, "price": _f(o.limit)})
+        if _f(getattr(o, "trail_stop", None)) is not None:
+            out["trails"].append({"id": name, "price": _f(o.trail_stop)})
+        if getattr(o, "is_market_order", False):
+            out["pending"].append({"kind": "exit", "id": name})
+    for book in ("entry_orders", "market_orders"):
+        for o in list(getattr(pos, book, {}).values()):
+            if getattr(o, "cancelled", False):
+                continue
+            size = _f(o.size) or 0.0
+            out["pending"].append({
+                "kind": "exit" if o.exit_id else "entry", "id": o.order_id or o.exit_id or "",
+                "side": "buy" if size > 0 else "sell", "stop": _f(o.stop), "limit": _f(o.limit)})
+    return out
 
 
 def _num(v):
@@ -171,7 +211,7 @@ def run_backtest(strategy_id: str, symbol: str, tf: str, inputs: dict | None = N
         "error": result.get("error") or (None if stats else "Strategy produced no statistics"),
         "seconds": round(time.time() - t0, 2),
         "summary": summarize(stats, trades, capital) if stats else {},
-        "stats": stats, "trades": trades,
+        "stats": stats, "trades": trades, "live": result.get("live") or {},
     }
     if result.get("trace"):
         out["trace"] = result["trace"]

@@ -14,6 +14,7 @@ The app is part of the SRK family by Dr. M. Rajkumar. It is built on [theonetrad
 | **Backtest** | Choose a symbol and timeframe (5m, 15m, 1h, 1D, 1W), your capital in ₹, the position size and brokerage %, then change any strategy input. The result shows net profit, win rate, profit factor, max drawdown, buy & hold, long/short P&L, Sharpe and Sortino, a price chart with trade markers, an equity curve and a full trade list in IST. |
 | **Scanner** | Runs every single-timeframe strategy on one symbol and ranks them by return ÷ drawdown, net %, profit factor, win rate or lowest drawdown. Tap any row to open that strategy's full backtest. |
 | **Market data** | Downloads free NSE candles from Yahoo Finance: up to 20 years of daily and weekly bars, 2 years of hourly bars, or 60 days of 5 and 15 minute bars. You can also upload your own CSV (Angel One, HDFC Securities, a TradingView export). |
+| **🔔 Signals** | Runs your ⭐ strategies on the latest *closed* candle and shows what each would do now: BUY/SELL (enters at the next candle's open), HOLDING with entry, open P&L, stop-loss and targets, EXIT, or NO POSITION. It can auto-check every 5 minutes during market hours. |
 | **History** | Lists every backtest you've run so you can reopen it. |
 
 Every candle uses the NSE session (Mon–Fri 09:15–15:30 IST) and is priced in INR.

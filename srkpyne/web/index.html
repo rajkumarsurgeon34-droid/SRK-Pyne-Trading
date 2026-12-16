@@ -16,6 +16,7 @@
 
 <nav class="tabs" id="tabs">
   <button data-tab="library" class="on">Strategies</button>
+  <button data-tab="signals">🔔 Signals</button>
   <button data-tab="backtest">Backtest</button>
   <button data-tab="scan">Scanner</button>
   <button data-tab="data">Market data</button>
@@ -33,6 +34,29 @@
   </div>
   <p class="muted" id="libCount"></p>
   <div id="libList" class="cards"></div>
+</section>
+
+<!-- SIGNALS -->
+<section id="signals" class="tab">
+  <div class="panel">
+    <h2>Live signals</h2>
+    <p class="muted">Runs your ⭐ strategies on the latest <b>closed</b> candle. BUY/SELL means the strategy enters at the next candle's open.</p>
+    <div class="row3">
+      <label>Symbol<input id="sgSym" list="symList" value="NIFTY" autocomplete="off"></label>
+      <label>Timeframe<select id="sgTf"></select></label>
+      <label>&nbsp;<button id="sgRun" class="primary">🔄 Check now</button></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="sgAuto"> Auto-check every 5 min while this screen is open (market hours)</label>
+    <div id="sgStatus" class="sgStatus"></div>
+    <p id="sgMsg" class="msg"></p>
+  </div>
+  <div id="sgList" class="sgList"></div>
+  <div class="panel">
+    <h3>⭐ My signal list <span id="wlCount" class="muted"></span></h3>
+    <p class="muted">Add strategies with the ⭐ button on a backtest or on a scanner card.</p>
+    <div id="wlList" class="wlList"></div>
+  </div>
+  <p class="muted center">Signals come from historical-strategy rules, not advice. Paper trade first.</p>
 </section>
 
 <!-- BACKTEST -->
@@ -61,6 +85,7 @@
         <button id="runBt" class="primary" disabled>▶ Run backtest</button>
         <a id="tvLink" target="_blank" rel="noopener" class="ghost hidden">TradingView page ↗</a>
         <button id="srcBtn" class="ghost hidden">View code</button>
+        <button id="starBtn" class="ghost hidden">⭐ Add to signals</button>
       </div>
       <p id="btMsg" class="msg"></p>
     </div>

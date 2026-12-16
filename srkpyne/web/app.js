@@ -42,6 +42,7 @@ function showTab(name) {
   $$(".tab").forEach(t => t.classList.toggle("on", t.id === name));
   if (name === "data") loadData();
   if (name === "history") loadHistory();
+  if (name === "signals") { loadWatchlist(); if (!S.sigLoaded) runSignals(); }
   window.scrollTo({ top: 0 });
 }
 $("#tabs").onclick = e => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); };
@@ -57,7 +58,8 @@ async function boot() {
   }
   S.meta = await api("/api/meta");
   const tfOpts = S.meta.timeframes.map(t => `<option value="${t.tf}" ${t.tf === "1D" ? "selected" : ""}>${t.label}</option>`).join("");
-  ["#btTf", "#scTf", "#dTf", "#uTf"].forEach(s => $(s).innerHTML = tfOpts);
+  ["#btTf", "#scTf", "#dTf", "#uTf", "#sgTf"].forEach(s => $(s).innerHTML = tfOpts);
+  loadWatchlist().then(() => { $("#sgSym").value = S.wl.symbol; $("#sgTf").value = S.wl.tf; });
   $("#tagSel").innerHTML += S.meta.tags.map(t => `<option>${esc(t)}</option>`).join("");
   const syms = await api("/api/symbols");
   $("#symList").innerHTML = syms.map(s => `<option value="${esc(s.symbol)}">${esc(s.name)}</option>`).join("");
@@ -105,6 +107,7 @@ async function pickStrategy(id, go = true) {
     `<span class="muted">default size: ${esc(String(st.default_qty_type || "fixed").replace("strategy.", "").replace(/_/g, " "))} ${esc(st.default_qty_value ?? 1)}</span>`;
   $("#tvLink").href = s.tv_url; $("#tvLink").classList.toggle("hidden", !s.tv_url);
   $("#srcBtn").classList.remove("hidden");
+  $("#starBtn").classList.remove("hidden"); updateStar();
   renderInputs(s.inputs);
   $("#runBt").disabled = false;
   if (go) showTab("backtest");
@@ -270,12 +273,16 @@ async function pollScan(once = false) {
         <div><span>Profit factor</span><b class="${pfOf(s) >= 1.3 ? "pos" : ""}">${pfTxt(s)}</b></div>
         <div><span>Trades</span><b>${fmt(s.total_trades, 0)}</b></div>
       </div>
-      <div class="scFoot">Buy &amp; hold ${fmt(s.buy_hold_pct, 1)}% · ${r.grade || ""} · tap to open backtest</div>
+      <div class="scFoot">Buy &amp; hold ${fmt(s.buy_hold_pct, 1)}% · ${r.grade || ""} · tap to open backtest<button class="starMini" data-star="${r.strategy}">${inWl(r.strategy) ? "★ in signals" : "⭐ Add"}</button></div>
     </div>`; }).join("");
   if (j.status === "running" && !once) S.scanTimer = setTimeout(pollScan, 2000);
   else if (j.status !== "running") $("#scCancel").classList.add("hidden");
 }
-$("#scCards").onclick = e => { const c = e.target.closest(".scCard"); if (c) openScanRow(c.dataset.id); };
+$("#scCards").onclick = async e => {
+  const st = e.target.dataset.star;
+  if (st) { e.stopPropagation(); await toggleWl(st); e.target.textContent = inWl(st) ? "★ in signals" : "⭐ Add"; return; }
+  const c = e.target.closest(".scCard"); if (c) openScanRow(c.dataset.id);
+};
 $("#scTbl").onclick = e => { const tr = e.target.closest("tr.click"); if (tr) openScanRow(tr.dataset.id); };
 async function openScanRow(id) {
   const tr = { dataset: { id } };
@@ -319,5 +326,86 @@ $("#histTbl").onclick = async e => {
   const r = await api("/api/runs/" + tr.dataset.run);
   await pickStrategy(r.strategy); $("#btSym").value = r.symbol; $("#btTf").value = r.tf; showResult(r);
 };
+
+/* ---------------- live signals ---------------- */
+S.wl = { symbol: "NIFTY", tf: "60", strategies: [], items: [] };
+const inWl = id => (S.wl.strategies || []).includes(id);
+async function loadWatchlist() {
+  try { S.wl = await api("/api/watchlist"); } catch { return; }
+  $("#wlCount").textContent = `(${S.wl.items.length})`;
+  $("#wlList").innerHTML = S.wl.items.map(i => `<div class="wlItem"><span>${esc(i.title)}</span><button data-rm="${i.id}">✕</button></div>`).join("")
+    || '<p class="muted">Empty — add strategies with ⭐.</p>';
+  updateStar();
+}
+async function saveWl(ids) {
+  await api("/api/watchlist", { method: "PUT", json: { symbol: $("#sgSym").value.trim().toUpperCase() || S.wl.symbol, tf: $("#sgTf").value || S.wl.tf, strategies: ids } });
+  await loadWatchlist();
+}
+async function toggleWl(id) {
+  const ids = inWl(id) ? S.wl.strategies.filter(x => x !== id) : [...S.wl.strategies, id];
+  await saveWl(ids);
+}
+function updateStar() {
+  if (!S.strat) return;
+  $("#starBtn").textContent = inWl(S.strat.id) ? "★ In signals (tap to remove)" : "⭐ Add to signals";
+}
+$("#starBtn").onclick = () => S.strat && toggleWl(S.strat.id);
+$("#wlList").onclick = e => { const id = e.target.dataset.rm; if (id) saveWl(S.wl.strategies.filter(x => x !== id)); };
+["#sgSym", "#sgTf"].forEach(sel => $(sel).addEventListener("change", () => saveWl(S.wl.strategies)));
+
+const STATE = {
+  "BUY": ["buy", "🟢 BUY", "Enters LONG at the next candle's open"],
+  "SELL": ["sell", "🔴 SELL", "Enters SHORT at the next candle's open"],
+  "HOLD LONG": ["hold", "📈 HOLDING LONG", ""], "HOLD SHORT": ["hold", "📉 HOLDING SHORT", ""],
+  "EXIT LONG": ["exit", "⚠ EXIT LONG", "Closes the long at the next candle's open"],
+  "EXIT SHORT": ["exit", "⚠ EXIT SHORT", "Closes the short at the next candle's open"],
+  "REVERSE TO LONG": ["buy", "🔁 REVERSE → LONG", "Closes the short and goes long at next open"],
+  "REVERSE TO SHORT": ["sell", "🔁 REVERSE → SHORT", "Closes the long and goes short at next open"],
+  "NO POSITION": ["flat", "⏸ NO POSITION", "Waiting for a setup"], "ERROR": ["err", "⛔ ERROR", ""],
+};
+async function runSignals() {
+  S.sigLoaded = true;
+  const b = $("#sgRun"); b.disabled = true; b.textContent = "⏳ Checking…";
+  msg($("#sgMsg"), "Downloading the latest candles and running your strategies…");
+  try {
+    const r = await api("/api/signals", { method: "POST", json: { symbol: $("#sgSym").value.trim().toUpperCase(), tf: $("#sgTf").value } });
+    $("#sgStatus").innerHTML = `<span class="${r.market.open ? "mOpen" : "mClosed"}">${r.market.open ? "● Market open" : "○ Market closed"}</span>
+      <span>Last closed candle: ${esc(r.last_candle)}</span><span>Close: ${fmt(r.last_close)}</span>
+      ${r.next_close ? `<span>Next candle closes: ${esc(r.next_close)}</span>` : ""}<span>Checked ${esc(r.checked)}</span>`;
+    msg($("#sgMsg"), r.note || "", r.note ? "err" : "");
+    $("#sgList").innerHTML = r.signals.map(sigCard).join("") || '<div class="panel muted">No strategies in your list.</div>';
+  } catch (e) { msg($("#sgMsg"), e.message, "err"); }
+  b.disabled = false; b.textContent = "🔄 Check now";
+}
+function sigCard(s) {
+  const [cls, label, note] = STATE[s.state] || ["flat", s.state, ""];
+  const cell = (k, v, c = "") => `<div><span>${k}</span><b class="${c}">${v}</b></div>`;
+  let grid = "";
+  if (s.state.startsWith("HOLD") || s.state.startsWith("EXIT") || s.state.startsWith("REVERSE")) {
+    grid = cell("Entry", fmt(s.entry_price)) + cell("Since", esc(s.entry_time || "—")) +
+      cell("Open P&L", (s.open_pnl_pct >= 0 ? "+" : "") + fmt(s.open_pnl_pct) + "%", cls_(s.open_pnl_pct));
+  } else if (s.state === "BUY" || s.state === "SELL") {
+    grid = cell("Signal price (last close)", fmt(s.last_close)) + cell("Entry order", s.order_level ? fmt(s.order_level) : "Market");
+  }
+  const lv = (k, arr, c) => arr && arr.length ? cell(k, arr.map(v => fmt(v)).join(" / "), c) : "";
+  grid += lv("Stop-loss", s.stops, "neg") + lv("Target", s.targets, "pos") + lv("Trailing stop", s.trails, "neg");
+  let extra = note;
+  if (s.state === "NO POSITION" && s.last_trade) extra = `${s.last_trade.just_closed ? "Just closed" : "Last trade"}: ${s.last_trade.dir} closed ${esc(s.last_trade.exit_time)} (${s.last_trade.profit_pct >= 0 ? "+" : ""}${fmt(s.last_trade.profit_pct)}%)`;
+  if (s.state.startsWith("HOLD") && !(s.stops || []).length && !(s.trails || []).length) extra = "No fixed stop-loss — this strategy exits on an opposite signal.";
+  if (s.state === "ERROR") extra = esc(s.error || "");
+  return `<div class="sgCard ${cls}"><div class="sgHead"><b>${esc(s.title)}</b><span class="badge ${cls}">${label}</span></div>
+    ${grid ? `<div class="sgGrid">${grid}</div>` : ""}${extra ? `<div class="sgNote">${extra}</div>` : ""}
+    <div class="sgNote"><a href="#" data-open="${s.strategy}">Open backtest</a>${s.tv_url ? ` · <a href="${s.tv_url}" target="_blank" rel="noopener">TradingView ↗</a>` : ""}</div></div>`;
+}
+const cls_ = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
+$("#sgList").onclick = e => { const id = e.target.dataset.open; if (id) { e.preventDefault(); pickStrategy(id).then(() => { $("#btSym").value = $("#sgSym").value; $("#btTf").value = $("#sgTf").value; }); } };
+$("#sgRun").onclick = runSignals;
+setInterval(() => {
+  if ($("#sgAuto").checked && $("#signals").classList.contains("on") && !$("#sgRun").disabled) {
+    const t = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+    const m = t.getHours() * 60 + t.getMinutes();
+    if (t.getDay() >= 1 && t.getDay() <= 5 && m >= 9 * 60 + 15 && m <= 15 * 60 + 35) runSignals();
+  }
+}, 5 * 60 * 1000);
 
 boot();

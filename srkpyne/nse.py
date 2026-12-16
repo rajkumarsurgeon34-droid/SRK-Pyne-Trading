@@ -115,6 +115,34 @@ def _nse_syminfo(csv_path: Path, symbol: str, tf: str, name: str):
     return info
 
 
+BAR_SECONDS = {"5": 300, "15": 900, "60": 3600}
+
+
+def drop_incomplete(rows: list[tuple], tf: str, now: float | None = None) -> list[tuple]:
+    """Remove candles that are still forming, so signals only use closed candles."""
+    from zoneinfo import ZoneInfo
+    now = now or time.time()
+    z = ZoneInfo(IST)
+
+    def closed(ts: int) -> bool:
+        start = datetime.fromtimestamp(ts, z)
+        session_end = start.replace(hour=15, minute=30, second=0, microsecond=0)
+        if tf in BAR_SECONDS:
+            end = min(ts + BAR_SECONDS[tf], int(session_end.timestamp()))
+        elif tf == "1W":
+            from datetime import timedelta
+            friday = start + timedelta(days=(4 - start.weekday()) % 7)
+            end = int(friday.replace(hour=15, minute=30, second=0).timestamp())
+        else:  # 1D
+            end = int(session_end.timestamp())
+        return end <= now
+
+    rows = sorted(rows)
+    while rows and not closed(int(rows[-1][0])):
+        rows.pop()
+    return rows
+
+
 def _fetch_yahoo_plain(ticker: str, interval: str, days: int) -> list[tuple]:
     """Yahoo chart API with only the standard library (used on phones / Termux)."""
     import json as _json
@@ -161,6 +189,7 @@ def fetch_yahoo(symbol: str, tf: str = "1D", days: int | None = None) -> dict:
             z = ZoneInfo(IST)
             rows = [(int(datetime.fromtimestamp(r[0], z).replace(hour=9, minute=15, second=0).timestamp()),
                      *r[1:]) for r in rows]
+        rows = drop_incomplete(rows, tf)
         if not rows:
             raise RuntimeError(f"No data from Yahoo Finance for {ticker} ({interval}).")
         return store_rows(symbol, tf, rows, name=ticker)
@@ -193,7 +222,7 @@ def fetch_yahoo(symbol: str, tf: str = "1D", days: int | None = None) -> dict:
         idx = idx.tz_convert(IST).normalize() + pd.Timedelta(hours=9, minutes=15)
     rows = [(int(ts.timestamp()), o, h, l, c, v) for ts, o, h, l, c, v in
             zip(idx, df["Open"], df["High"], df["Low"], df["Close"], df.get("Volume", 0))]
-    return store_rows(symbol, tf, rows, name=ticker)
+    return store_rows(symbol, tf, drop_incomplete(rows, tf), name=ticker)
 
 
 def store_rows(symbol: str, tf: str, rows: list[tuple], name: str = "") -> dict:

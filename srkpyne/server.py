@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, catalog, engine, jobs, nse
+from . import __version__, catalog, engine, jobs, nse, signals
 from .paths import WEB_DIR, HOME, STRATEGIES_DIR
 
 app = FastAPI(title="SRK Pyne Trading", version=__version__)
@@ -221,6 +221,36 @@ def scan_cancel(job_id: str):
     if job and job["status"] == "running":
         job["status"] = "cancelled"
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ live signals
+@app.get("/api/watchlist")
+def watchlist_get():
+    wl = signals.get_watchlist()
+    return wl | {"items": [{"id": i, "title": (catalog.get(i) or {}).get("title", i)} for i in wl["strategies"]]}
+
+
+@app.put("/api/watchlist")
+def watchlist_put(data: dict):
+    return signals.save_watchlist(data)
+
+
+class SignalReq(BaseModel):
+    symbol: str | None = None
+    tf: str | None = None
+    strategies: list[str] | None = None
+    settings: dict | None = None
+    refresh: bool = True
+
+
+@app.post("/api/signals")
+def signals_check(req: SignalReq):
+    wl = signals.get_watchlist()
+    try:
+        return signals.check(req.symbol or wl["symbol"], req.tf or wl["tf"], req.strategies,
+                             req.settings, req.refresh)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, str(e))
 
 
 # ------------------------------------------------------------------ web app
