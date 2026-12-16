@@ -149,3 +149,5 @@ footer{color:var(--muted);text-align:center;font-size:.8rem;padding:18px 12px 30
 .liItem .bt{display:flex;gap:6px}.liItem button{font-size:.8rem;padding:5px 9px}
 .chip.bad{color:#fca5a5;border-color:#7f1d1d}
 .scCard.sus{opacity:.75;border-color:#7f1d1d}
+/* phones: show all strategy inputs in the page scroll (no box-inside-a-box scrolling) */
+@media (max-width:900px){.inputs{max-height:none;overflow:visible;padding-right:0}}
