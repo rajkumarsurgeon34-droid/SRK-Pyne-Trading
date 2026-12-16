@@ -1,0 +1,7 @@
+# Phone (Termux) install: everything here is pure Python, no compiler needed.
+pynesys-pynecore[cli]>=6.12
+fastapi==0.99.1
+pydantic>=1.10,<2
+uvicorn>=0.22
+python-multipart>=0.0.6
+tzdata

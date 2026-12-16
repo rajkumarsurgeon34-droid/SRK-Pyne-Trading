@@ -115,10 +115,55 @@ def _nse_syminfo(csv_path: Path, symbol: str, tf: str, name: str):
     return info
 
 
+def _fetch_yahoo_plain(ticker: str, interval: str, days: int) -> list[tuple]:
+    """Yahoo chart API with only the standard library (used on phones / Termux)."""
+    import json as _json
+    import urllib.parse
+    import urllib.request
+    now = int(time.time())
+    q = urllib.parse.urlencode({"period1": max(0, now - days * 86400), "period2": now,
+                                "interval": interval, "includePrePost": "false", "events": "div,splits"})
+    last_err = None
+    for host in ("query1", "query2"):
+        url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(ticker)}?{q}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) SRKPyneTrading/1.0",
+                                                   "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = _json.loads(r.read().decode("utf-8"))
+            res = data["chart"]["result"][0]
+            qt = res["indicators"]["quote"][0]
+            rows = []
+            for i, ts in enumerate(res.get("timestamp") or []):
+                o, h, l, c = qt["open"][i], qt["high"][i], qt["low"][i], qt["close"][i]
+                if None in (o, h, l, c):
+                    continue
+                rows.append((int(ts), o, h, l, c, (qt.get("volume") or [0] * (i + 1))[i] or 0))
+            return rows
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+    raise RuntimeError(f"Yahoo Finance did not answer for {ticker}: {last_err}")
+
+
 def fetch_yahoo(symbol: str, tf: str = "1D", days: int | None = None) -> dict:
     """Download candles for an NSE symbol and store them. Returns a data summary."""
-    import pandas as pd
-    import yfinance as yf
+    try:
+        import pandas as pd
+        import yfinance as yf
+    except ImportError:          # phone / Termux install: no pandas or yfinance
+        if tf not in TIMEFRAMES:
+            raise ValueError(f"Timeframe must be one of {', '.join(TIMEFRAMES)}")
+        interval, max_days, _ = TIMEFRAMES[tf]
+        ticker = yahoo_ticker(symbol)
+        rows = _fetch_yahoo_plain(ticker, interval, min(days or max_days, max_days))
+        if tf in ("1D", "1W"):   # stamp daily/weekly bars at the 09:15 IST open
+            from zoneinfo import ZoneInfo
+            z = ZoneInfo(IST)
+            rows = [(int(datetime.fromtimestamp(r[0], z).replace(hour=9, minute=15, second=0).timestamp()),
+                     *r[1:]) for r in rows]
+        if not rows:
+            raise RuntimeError(f"No data from Yahoo Finance for {ticker} ({interval}).")
+        return store_rows(symbol, tf, rows, name=ticker)
 
     if tf not in TIMEFRAMES:
         raise ValueError(f"Timeframe must be one of {', '.join(TIMEFRAMES)}")

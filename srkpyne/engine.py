@@ -22,7 +22,7 @@ from . import nse
 DEFAULT_TIMEOUT = 180
 
 
-def _child(script: str, data: str, run_dir: str, inputs: dict, settings: dict, q) -> None:
+def _child(script: str, data: str, run_dir: str, inputs: dict, settings: dict, conn) -> None:
     os.environ["PYNE_NO_LOGO"] = "1"
     os.environ["PYNE_SAVE_SCRIPT_TOML"] = "0"     # never rewrite the shared strategy .toml
     try:
@@ -42,11 +42,11 @@ def _child(script: str, data: str, run_dir: str, inputs: dict, settings: dict, q
                 last_bar_time=None,
             )
             runner.run()
-        q.put({"ok": True})
+        conn.send({"ok": True})
     except BaseException as e:  # noqa: BLE001 - report everything to the parent
         msg = str(e) or e.__class__.__name__
-        q.put({"ok": False, "error": msg.splitlines()[0][:400],
-               "trace": traceback.format_exc()[-3000:]})
+        conn.send({"ok": False, "error": msg.splitlines()[0][:400],
+                   "trace": traceback.format_exc()[-3000:]})
 
 
 def _num(v):
@@ -136,20 +136,24 @@ def run_backtest(strategy_id: str, symbol: str, tf: str, inputs: dict | None = N
     run_dir.mkdir(parents=True)
 
     ctx = mp.get_context("spawn")
-    q = ctx.Queue()
+    # A Pipe (not a Queue) - Queues need POSIX semaphores, which some phones (Termux) lack
+    parent, child = ctx.Pipe(duplex=False)
     t0 = time.time()
     p = ctx.Process(target=_child, args=(str(script), str(data), str(run_dir),
-                                         inputs or {}, settings, q), daemon=True)
+                                         inputs or {}, settings, child), daemon=True)
     p.start()
+    child.close()
     result = None
     deadline = t0 + timeout
     while time.time() < deadline:
         try:
-            result = q.get(timeout=0.25)
-            break
-        except Exception:
-            if not p.is_alive() and q.empty():
+            if parent.poll(0.25):
+                result = parent.recv()
                 break
+        except (EOFError, OSError):
+            break
+        if not p.is_alive() and not parent.poll(0):
+            break
     if result is None:
         if p.is_alive():
             p.kill()

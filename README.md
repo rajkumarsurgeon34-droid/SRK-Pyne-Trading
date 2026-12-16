@@ -53,6 +53,15 @@ python -m srkpyne.server --lan        # prints the phone address + PIN
 ```
 On Windows you can double-click `run_server.bat` instead.
 
+## Phone only, no laptop: Termux
+1. Install **Termux** from F-Droid (the Play Store version is outdated).
+2. Open Termux and paste this command once (it takes about 5–10 minutes):
+   `curl -sL https://raw.githubusercontent.com/rajkumarsurgeon34-droid/SRK-Pyne-Trading/main/tools/termux_setup.sh | bash`
+3. To start the engine, type `srk-pyne` in Termux and leave Termux running in the background.
+4. Open the SRK Pyne Trading app and connect to `127.0.0.1:8765`, leaving the PIN empty.
+
+To update later, type `srk-pyne-update` in Termux.
+
 ## Phone only, anywhere: free Hugging Face Space
 1. Sign up free at huggingface.co → **New Space** → name `srk-pyne-trading`, SDK **Docker**, template **Blank**, hardware **CPU basic (free)**, visibility **Private**.
 2. In the Space, go to **Files → Add file → Create new file**, name it `Dockerfile`, paste the contents of [`hf-space/Dockerfile`](hf-space/Dockerfile) and commit.
