@@ -28,6 +28,7 @@
     <li>Open <b>SRK Pyne Trading</b> on your Windows laptop.</li>
     <li>Go to <b>Market data → Connect your phone</b>.</li>
     <li>Keep the phone on the <b>same Wi-Fi</b> and type the address and PIN shown there.</li>
+    <li>Phone only (Termux): run <b>srk-pyne</b> in Termux, then connect to <b>127.0.0.1:8765</b>.</li>
     <li>No laptop? Type your Hugging Face Space address (…<b>.hf.space</b>) and your PIN — works anywhere.</li>
   </ol>
 </div>
@@ -35,7 +36,7 @@
 const $ = s => document.querySelector(s);
 const B = window.SRKAndroid;
 if (B) { $("#url").value = B.getServer().replace(/^http:\/\//, ""); $("#pin").value = B.getPin(); }
-if (location.search.includes("error")) { $("#msg").textContent = "Could not reach the server. Is the laptop app open and on the same Wi-Fi?"; $("#msg").className = "msg err"; }
+if (location.search.includes("error")) { $("#msg").textContent = "Could not reach the engine. On the phone: is srk-pyne running in Termux? On a laptop: is the app open and on the same Wi-Fi?"; $("#msg").className = "msg err"; }
 $("#go").onclick = async () => {
   let u = $("#url").value.trim().replace(/\/+$/, ""); if (!u) return;
   if (!/^https?:\/\//.test(u)) {
@@ -43,7 +44,10 @@ $("#go").onclick = async () => {
     u = (local ? "http://" : "https://") + u;          // laptop on Wi-Fi = http, cloud (hf.space) = https
   }
   if (!/:\d+$/.test(u) && u.startsWith("http://")) u += ":8765";
-  $("#msg").textContent = "Checking…"; $("#msg").className = "msg";
+  $("#msg").textContent = "Connecting…"; $("#msg").className = "msg";
+  // Inside the app: open the server page directly (the app shows this screen again if it can't be reached).
+  // A check from this local page can be blocked by Android's WebView, so we don't rely on it.
+  if (B) { B.connect(u, $("#pin").value); return; }
   try {
     const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
     const r = await fetch(u + "/api/ping", { signal: ctl.signal }); const p = await r.json();
