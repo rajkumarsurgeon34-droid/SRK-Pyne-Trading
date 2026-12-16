@@ -9,6 +9,8 @@ const store = { get pin() { return localStorage.getItem("srk_pin") || ""; }, set
   const m = location.hash.match(/pin=([^&]*)/);
   if (m) { localStorage.setItem("srk_pin", decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
 })();
+const pfOf = s => (!s.gross_loss && (s.gross_profit || 0) > 0) ? Infinity : (s.profit_factor || 0);
+const pfTxt = s => pfOf(s) === Infinity ? "∞ (no losses)" : fmt(s.profit_factor);
 const S = { meta: null, lib: [], strat: null, run: null, scanJob: null, scanTimer: null };
 const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const fmt = (v, d = 2) => v == null || Number.isNaN(v) ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -160,7 +162,7 @@ async function showResult(r) {
   $("#kpis").innerHTML =
     k("Net profit", rs(s.net_profit), cls(s.net_profit), fmt(s.net_profit_pct) + "%") +
     k("Win rate", fmt(s.win_rate, 1) + "%", "", `${fmt(s.total_trades, 0)} trades`) +
-    k("Profit factor", fmt(s.profit_factor), s.profit_factor >= 1 ? "pos" : "neg") +
+    k("Profit factor", pfTxt(s), pfOf(s) >= 1 ? "pos" : "neg") +
     k("Max drawdown", rs(s.max_drawdown), "neg", fmt(s.max_drawdown_pct) + "%") +
     k("Buy & hold", fmt(s.buy_hold_pct) + "%", cls(s.buy_hold_pct), `${r.symbol} ${r.tf}`) +
     k("Avg trade", rs(s.avg_trade), cls(s.avg_trade), `win ${rs(s.avg_win)} / loss ${rs(s.avg_loss)}`) +
@@ -255,12 +257,28 @@ async function pollScan(once = false) {
   $("#scProg div").style.width = pct + "%"; $("#scProg span").textContent = `${j.done} / ${j.total} strategies · ${j.elapsed}s`;
   msg($("#scMsg"), `${j.symbol} ${j.tf}: ${j.ranked.length} ranked · ${j.too_few_trades} with too few trades · ${j.failed} could not run`, j.status === "done" ? "ok" : "");
   $("#scTbl").innerHTML = `<tr><th>#</th><th class="l">Strategy</th><th>Net %</th><th>Max DD %</th><th>Ret÷DD</th><th>Win %</th><th>PF</th><th>Trades</th><th>B&amp;H %</th></tr>` +
-    j.ranked.map((r, i) => { const s = r.summary; return `<tr class="click" data-id="${r.strategy}"><td>${i + 1}</td><td class="l">${esc(r.title).slice(0, 60)}</td><td class="${cls(s.net_profit_pct)}">${fmt(s.net_profit_pct)}</td><td class="neg">${fmt(s.max_drawdown_pct)}</td><td>${fmt((s.net_profit_pct || 0) / Math.max(s.max_drawdown_pct || .1, .1))}</td><td>${fmt(s.win_rate, 1)}</td><td>${fmt(s.profit_factor)}</td><td>${fmt(s.total_trades, 0)}</td><td>${fmt(s.buy_hold_pct)}</td></tr>`; }).join("");
+    j.ranked.map((r, i) => { const s = r.summary; return `<tr class="click" data-id="${r.strategy}"><td>${i + 1}</td><td class="l">${esc(r.title).slice(0, 60)}</td><td class="${cls(s.net_profit_pct)}">${fmt(s.net_profit_pct)}</td><td class="neg">${fmt(s.max_drawdown_pct)}</td><td>${fmt((s.net_profit_pct || 0) / Math.max(s.max_drawdown_pct || .1, .1))}</td><td>${fmt(s.win_rate, 1)}</td><td>${pfTxt(s)}</td><td>${fmt(s.total_trades, 0)}</td><td>${fmt(s.buy_hold_pct)}</td></tr>`; }).join("");
+  $("#scCards").innerHTML = j.ranked.map((r, i) => { const s = r.summary, rdd = (s.net_profit_pct || 0) / Math.max(s.max_drawdown_pct || .1, .1);
+    const good = pfOf(s) >= 1.3 && (s.max_drawdown_pct || 99) <= 20 && (s.total_trades || 0) >= 30;
+    return `<div class="scCard ${good ? "good" : ""}" data-id="${r.strategy}">
+      <div class="scTop"><span class="rank">#${i + 1}</span><b>${esc(r.title)}</b>${good ? '<span class="chip g">passes filter</span>' : ""}</div>
+      <div class="scGrid">
+        <div><span>Net</span><b class="${cls(s.net_profit_pct)}">${fmt(s.net_profit_pct, 1)}%</b></div>
+        <div><span>Max DD</span><b class="${(s.max_drawdown_pct || 0) <= 20 ? "pos" : "neg"}">${fmt(s.max_drawdown_pct, 1)}%</b></div>
+        <div><span>Ret ÷ DD</span><b>${fmt(rdd, 2)}</b></div>
+        <div><span>Win rate</span><b>${fmt(s.win_rate, 1)}%</b></div>
+        <div><span>Profit factor</span><b class="${pfOf(s) >= 1.3 ? "pos" : ""}">${pfTxt(s)}</b></div>
+        <div><span>Trades</span><b>${fmt(s.total_trades, 0)}</b></div>
+      </div>
+      <div class="scFoot">Buy &amp; hold ${fmt(s.buy_hold_pct, 1)}% · ${r.grade || ""} · tap to open backtest</div>
+    </div>`; }).join("");
   if (j.status === "running" && !once) S.scanTimer = setTimeout(pollScan, 2000);
   else if (j.status !== "running") $("#scCancel").classList.add("hidden");
 }
-$("#scTbl").onclick = async e => {
-  const tr = e.target.closest("tr.click"); if (!tr) return;
+$("#scCards").onclick = e => { const c = e.target.closest(".scCard"); if (c) openScanRow(c.dataset.id); };
+$("#scTbl").onclick = e => { const tr = e.target.closest("tr.click"); if (tr) openScanRow(tr.dataset.id); };
+async function openScanRow(id) {
+  const tr = { dataset: { id } };
   await pickStrategy(tr.dataset.id); $("#btSym").value = $("#scSym").value; $("#btTf").value = $("#scTf").value;
   $("#btCap").value = $("#scCap").value; $("#btQtyType").value = $("#scQtyType").value; $("#btQty").value = $("#scQty").value; $("#btComm").value = $("#scComm").value;
   $("#runBt").click();

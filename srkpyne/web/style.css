@@ -86,3 +86,20 @@ footer{color:var(--muted);text-align:center;font-size:.8rem;padding:18px 12px 30
 @media (max-width:480px){.row3{grid-template-columns:1fr 1fr}.row3 label:last-child{grid-column:1/-1}}
 #scTbl td.l,#histTbl td.l{white-space:normal;min-width:170px}
 @media (max-width:600px){table{font-size:.85rem}th,td{padding:8px 7px}}
+
+/* scanner: cards on phones, table on wide screens */
+.scCards{display:none}
+@media (max-width:760px){
+  #scTblBox{display:none}
+  .scCards{display:grid;gap:12px}
+  .scCard{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;cursor:pointer}
+  .scCard.good{border-color:#1f7a45;box-shadow:0 0 0 1px #1f7a45 inset}
+  .scTop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  .scTop b{font-size:1.05rem;flex:1 1 60%;line-height:1.3}
+  .scTop .rank{color:var(--acc2);font-weight:800}
+  .scGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .scGrid div{background:var(--panel2);border-radius:10px;padding:8px 10px}
+  .scGrid span{display:block;color:var(--muted);font-size:.72rem;font-weight:700;text-transform:uppercase}
+  .scGrid b{font-size:1.1rem}
+  .scFoot{color:var(--muted);font-size:.8rem;margin-top:8px}
+}
