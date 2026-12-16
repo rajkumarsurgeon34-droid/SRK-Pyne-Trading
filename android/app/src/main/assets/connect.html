@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRK Pyne Trading</title>
+<style>
+  body{margin:0;background:#0b1220;color:#e8eefc;font-family:system-ui,Roboto,sans-serif;font-size:17px;line-height:1.45}
+  .wrap{max-width:460px;margin:0 auto;padding:34px 20px}
+  .logo{display:flex;gap:14px;align-items:center;margin-bottom:22px}
+  .logo img{width:64px;height:64px}.logo b{font-size:1.6rem}.logo small{display:block;color:#93a3c0;font-size:.85rem}
+  .card{background:#121b2e;border:1px solid #26344f;border-radius:16px;padding:18px}
+  label{display:block;color:#93a3c0;font-weight:700;font-size:.85rem;margin:14px 0 6px}
+  input{width:100%;box-sizing:border-box;font:inherit;font-size:1.1rem;color:#e8eefc;background:#18233a;border:1px solid #26344f;border-radius:12px;padding:13px}
+  input:focus{outline:2px solid #f5b301}
+  button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1.05rem;background:#f5b301;color:#1a1300;border:0;border-radius:12px;padding:14px}
+  .msg{margin-top:14px;font-weight:700;min-height:1.3em}.err{color:#ef4444}.ok{color:#22c55e}
+  ol{color:#93a3c0;padding-left:20px;font-size:.92rem}ol b{color:#e8eefc}
+</style></head>
+<body><div class="wrap">
+  <div class="logo"><img src="icon.png" alt=""><div><b>SRK Pyne Trading</b><small>449 strategies · NSE backtest lab</small></div></div>
+  <div class="card">
+    <b>Connect to your SRK Pyne Trading engine</b>
+    <label>Server address</label><input id="url" placeholder="192.168.1.20:8765" inputmode="url" autocapitalize="off">
+    <label>PIN</label><input id="pin" placeholder="6-digit PIN" inputmode="numeric">
+    <button id="go">Connect</button>
+    <div id="msg" class="msg"></div>
+  </div>
+  <ol>
+    <li>Open <b>SRK Pyne Trading</b> on your Windows laptop.</li>
+    <li>Go to <b>Market data → Connect your phone</b>.</li>
+    <li>Keep the phone on the <b>same Wi-Fi</b> and type the address and PIN shown there.</li>
+  </ol>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const B = window.SRKAndroid;
+if (B) { $("#url").value = B.getServer().replace(/^http:\/\//, ""); $("#pin").value = B.getPin(); }
+if (location.search.includes("error")) { $("#msg").textContent = "Could not reach the server. Is the laptop app open and on the same Wi-Fi?"; $("#msg").className = "msg err"; }
+$("#go").onclick = async () => {
+  let u = $("#url").value.trim().replace(/\/+$/, ""); if (!u) return;
+  if (!/^https?:\/\//.test(u)) u = "http://" + u;
+  if (!/:\d+$/.test(u) && u.startsWith("http://")) u += ":8765";
+  $("#msg").textContent = "Checking…"; $("#msg").className = "msg";
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(u + "/api/ping", { signal: ctl.signal }); const p = await r.json();
+    if (p.app !== "SRK Pyne Trading") throw new Error();
+    $("#msg").textContent = "Connected ✓"; $("#msg").className = "msg ok";
+    B ? B.connect(u, $("#pin").value) : (location.href = u);
+  } catch { $("#msg").textContent = "No SRK Pyne Trading server at " + u; $("#msg").className = "msg err"; }
+};
+</script></body></html>

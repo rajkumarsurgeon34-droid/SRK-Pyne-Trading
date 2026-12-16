@@ -1,0 +1,10 @@
+strategies/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+android/.gradle/
+android/app/build/
+android/local.properties
+*.jks

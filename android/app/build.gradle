@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.srk.pyne'
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.srk.pyne"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+    signingConfigs {
+        release {
+            def ks = System.getenv("SRK_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("SRK_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("SRK_KEY_ALIAS")
+                keyPassword System.getenv("SRK_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("SRK_KEYSTORE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

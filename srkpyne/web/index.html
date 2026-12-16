@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>SRK Pyne Trading — Strategy Lab</title>
+<link rel="stylesheet" href="static/style.css">
+<link rel="icon" href="static/icon.svg">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="static/icon.svg" alt=""><div><b>SRK Pyne Trading</b><small>449 TradingView strategies · NSE backtest lab</small></div></div>
+  <div id="conn" class="conn">connecting…</div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="library" class="on">Strategies</button>
+  <button data-tab="backtest">Backtest</button>
+  <button data-tab="scan">Scanner</button>
+  <button data-tab="data">Market data</button>
+  <button data-tab="history">History</button>
+</nav>
+
+<main>
+<!-- LIBRARY -->
+<section id="library" class="tab on">
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search 449 strategies — e.g. supertrend, ema rsi, ict…">
+    <select id="tagSel"><option value="">All types</option></select>
+    <select id="gradeSel"><option value="">All grades</option><option value="bit-exact">Bit-exact</option><option value="verified">Verified</option></select>
+    <label class="chk"><input type="checkbox" id="singleTf" checked> Single-timeframe only</label>
+  </div>
+  <p class="muted" id="libCount"></p>
+  <div id="libList" class="cards"></div>
+</section>
+
+<!-- BACKTEST -->
+<section id="backtest" class="tab">
+  <div class="grid2">
+    <div class="panel">
+      <h2 id="btTitle">Pick a strategy</h2>
+      <p class="muted" id="btSub">Choose one from the Strategies tab.</p>
+      <div class="row3">
+        <label>Symbol<input id="btSym" list="symList" value="NIFTY" autocomplete="off"></label>
+        <label>Timeframe<select id="btTf"></select></label>
+        <label>Capital ₹<input id="btCap" type="number" value="100000" step="10000"></label>
+      </div>
+      <div class="row3">
+        <label>Position size<select id="btQtyType">
+          <option value="percent_of_equity" selected>% of equity</option>
+          <option value="">Strategy default</option>
+          <option value="fixed">Fixed qty (shares / lot)</option>
+          <option value="cash">Fixed ₹ amount</option></select></label>
+        <label>Size value<input id="btQty" type="number" value="100" placeholder="e.g. 100 or 75"></label>
+        <label>Brokerage % / side<input id="btComm" type="number" value="0.03" step="0.01"></label>
+      </div>
+      <details id="inputsBox"><summary>Strategy inputs <span id="nInputs"></span></summary><div id="inputs" class="inputs"></div>
+        <button class="ghost" id="resetInputs">Reset to defaults</button></details>
+      <div class="actions">
+        <button id="runBt" class="primary" disabled>▶ Run backtest</button>
+        <a id="tvLink" target="_blank" rel="noopener" class="ghost hidden">TradingView page ↗</a>
+        <button id="srcBtn" class="ghost hidden">View code</button>
+      </div>
+      <p id="btMsg" class="msg"></p>
+    </div>
+    <div class="panel" id="resultPanel">
+      <h2>Result</h2>
+      <div id="kpis" class="kpis"><p class="muted">Run a backtest to see results.</p></div>
+    </div>
+  </div>
+  <div class="panel chartPanel hidden" id="chartsBox">
+    <div class="chartHead"><h3>Price &amp; trades</h3><span class="legend"><i class="lg"></i>long entry <i class="sh"></i>short entry <i class="ex"></i>exit</span></div>
+    <canvas id="priceChart" height="320"></canvas>
+    <div class="chartHead"><h3>Equity curve (₹ profit)</h3></div>
+    <canvas id="eqChart" height="220"></canvas>
+  </div>
+  <div class="panel hidden" id="tradesBox">
+    <h3>Trades <span id="nTrades" class="muted"></span></h3>
+    <div class="tableWrap"><table id="tradesTbl"></table></div>
+  </div>
+</section>
+
+<!-- SCANNER -->
+<section id="scan" class="tab">
+  <div class="panel">
+    <h2>Strategy scanner</h2>
+    <p class="muted">Runs every single-timeframe strategy (or your filtered list) on one symbol and ranks them. 350+ strategies take a few minutes on a laptop.</p>
+    <div class="row4">
+      <label>Symbol<input id="scSym" list="symList" value="NIFTY" autocomplete="off"></label>
+      <label>Timeframe<select id="scTf"></select></label>
+      <label>Capital ₹<input id="scCap" type="number" value="100000" step="10000"></label>
+      <label>Min trades<input id="scMin" type="number" value="10"></label>
+    </div>
+    <div class="row4">
+      <label>Position size<select id="scQtyType"><option value="percent_of_equity" selected>% of equity</option><option value="">Strategy default</option><option value="fixed">Fixed qty</option></select></label>
+      <label>Size value<input id="scQty" type="number" value="100"></label>
+      <label>Brokerage % / side<input id="scComm" type="number" value="0.03" step="0.01"></label>
+      <label>Which strategies<select id="scWhich"><option value="all">All single-timeframe</option><option value="filtered">Current library filter</option></select></label>
+    </div>
+    <div class="actions"><button id="scRun" class="primary">⚡ Scan &amp; rank</button><button id="scCancel" class="ghost hidden">Stop</button>
+      <label class="inline">Rank by <select id="scBy">
+        <option value="return_to_dd">Return ÷ drawdown</option><option value="net_profit_pct">Net profit %</option>
+        <option value="profit_factor">Profit factor</option><option value="win_rate">Win rate</option><option value="low_drawdown">Lowest drawdown</option></select></label></div>
+    <div class="progress hidden" id="scProg"><div></div><span></span></div>
+    <p id="scMsg" class="msg"></p>
+  </div>
+  <div class="panel"><div class="tableWrap"><table id="scTbl"></table></div></div>
+</section>
+
+<!-- DATA -->
+<section id="data" class="tab">
+  <div class="grid2">
+    <div class="panel">
+      <h2>Download NSE candles</h2>
+      <p class="muted">Free Yahoo Finance data. Daily/weekly: up to 20 years · 1 hour: 2 years · 5/15 min: last 60 days.</p>
+      <div class="row3">
+        <label>Symbol<input id="dSym" list="symList" value="BANKNIFTY" autocomplete="off"></label>
+        <label>Timeframe<select id="dTf"></select></label>
+        <label>&nbsp;<button id="dFetch" class="primary">⬇ Download</button></label>
+      </div>
+      <div class="quick" id="quick"></div>
+      <p id="dMsg" class="msg"></p>
+    </div>
+    <div class="panel">
+      <h2>Upload your own CSV</h2>
+      <p class="muted">From Angel One, HDFC Securities, TradingView export etc. Needs date/time, open, high, low, close (volume optional). Times are read as IST.</p>
+      <div class="row3">
+        <label>Symbol name<input id="uSym" placeholder="e.g. NIFTY_FUT"></label>
+        <label>Timeframe<select id="uTf"></select></label>
+        <label>File<input id="uFile" type="file" accept=".csv,.txt"></label>
+      </div>
+      <button id="uGo" class="primary">⬆ Upload</button>
+      <p id="uMsg" class="msg"></p>
+    </div>
+  </div>
+  <div class="panel hidden" id="phoneBox"><h3>📱 Connect your phone</h3>
+    <p class="muted">Install the SRK Pyne Trading APK, keep the phone on the same Wi-Fi as this computer, and enter:</p>
+    <div class="kpis"><div class="kpi"><span>Server address</span><b id="lanUrl"></b></div><div class="kpi"><span>PIN</span><b id="lanPin"></b></div></div>
+    <p class="muted">If Windows asks about the firewall, allow SRK Pyne Trading on <b>private networks</b>.</p></div>
+  <div class="panel"><h3>Saved data</h3><div class="tableWrap"><table id="dataTbl"></table></div></div>
+</section>
+
+<!-- HISTORY -->
+<section id="history" class="tab">
+  <div class="panel"><h2>Past backtests</h2><div class="tableWrap"><table id="histTbl"></table></div></div>
+</section>
+</main>
+
+<datalist id="symList"></datalist>
+
+<dialog id="srcDlg"><div class="dlgHead"><b>Strategy code</b><span><button class="ghost" data-src="pine">Pine</button><button class="ghost" data-src="python">Python</button><button class="ghost" id="srcClose">✕</button></span></div><pre id="srcPre"></pre></dialog>
+
+<dialog id="pinDlg"><form method="dialog"><h3>Enter PIN</h3><p class="muted">Shown on the laptop running SRK Pyne Trading.</p><input id="pinIn" inputmode="numeric" maxlength="8"><button class="primary" id="pinOk">Connect</button></form></dialog>
+
+<footer>SRK Pyne Trading · strategies from <a href="https://github.com/theonetrade/pynecore-strategies" target="_blank" rel="noopener">pynecore-strategies</a> (MIT) on <a href="https://pynecore.org" target="_blank" rel="noopener">PyneCore</a>. Backtests are research, not trading advice.</footer>
+<script src="static/app.js"></script>
+</body>
+</html>
